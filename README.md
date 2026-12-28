@@ -2,7 +2,7 @@
 
 **Make a dubbing track from a video, rehearse it against the picture, and record your own lines.** OpenDub is a Windows desktop editor with English and French interfaces. It works locally, without an OpenDub account.
 
-[Download V1 for Windows x64](https://github.com/Vayaris/OpenDub/releases/download/V1/OpenDub-V1-win-x64.zip) · [Release notes and checksums](https://github.com/Vayaris/OpenDub/releases/tag/V1) · [Compact window](docs/compact.png)
+[Windows installer](https://github.com/Vayaris/OpenDub/releases/download/V1/OpenDub-V1-Setup.exe) · [Portable EXE](https://github.com/Vayaris/OpenDub/releases/download/V1/OpenDub-V1-Portable.exe) · [Release notes and checksums](https://github.com/Vayaris/OpenDub/releases/tag/V1) · [Compact window](docs/compact.png)
 
 ![OpenDub showing two speakers, a scrolling dialogue band, a waveform and word-level timing controls](docs/editor.png)
 
@@ -14,18 +14,27 @@ Try it with **Dawn**, the 14-second sample that opens on launch. Press Space, fo
 
 ## Install on Windows
 
-V1 is the first public preview, built for Windows x64. The ZIP includes the desktop app, its .NET runtime, two sample projects and an optional MCP bridge. **FFmpeg, Python and model weights are separate downloads.** The app and setup helper are unsigned.
+Choose one Windows x64 download. Both EXEs include OpenDub, the .NET runtime, two sample projects and the optional MCP bridge. Neither needs a separate ZIP. These preview builds are unsigned.
 
-1. Download the [Windows ZIP](https://github.com/Vayaris/OpenDub/releases/download/V1/OpenDub-V1-win-x64.zip). Extract **all** files to a writable folder with a short path. Keep the subfolders next to `OpenDub.exe`.
-2. Alternatively, download [OpenDub-Setup.exe](https://github.com/Vayaris/OpenDub/releases/download/V1/OpenDub-Setup.exe) beside the original ZIP and run it. It checks the ZIP hash and extracts a new versioned folder. It does not register file associations or overwrite an existing installation.
-3. For media import, waveforms and export, install **FFmpeg and FFprobe** on PATH. Use a build with the `ass` filter and `libx264`. For transcription or voice reduction, also install **Python 3.12** with the Windows Python launcher.
-4. The included `Prepare.cmd` offers to install missing prerequisites through WinGet after confirmation. Skip it if you manage dependencies yourself. Restart the app after installation.
-5. Start `OpenDub.exe`. To switch languages, click **EN** or **FR** and restart. In a narrow window, use **•••** and choose the other language. You can also launch with `--en` or `--fr` for one session.
+| Edition | How to run it | Updates |
+| --- | --- | --- |
+| [Windows installer](https://github.com/Vayaris/OpenDub/releases/download/V1/OpenDub-V1-Setup.exe) | Approve the administrator prompt. Setup installs to `%ProgramFiles%\OpenDub` for all users. Open **OpenDub** from Start. | Checks GitHub at startup. Accept a newer stable release to download it. Exit OpenDub to run setup and approve the Windows prompt. |
+| [Portable EXE](https://github.com/Vayaris/OpenDub/releases/download/V1/OpenDub-V1-Portable.exe) | Save in a short, writable path. Run it to extract and launch the adjacent `OpenDub-V1-Portable` folder. Keep the folder with the EXE. | Manual only. Download each new portable EXE into a fresh folder. Keep your projects and copy your old `Data` folder if needed. |
+
+The installed app stores preferences, recent paths and model data under `%LOCALAPPDATA%\OpenDub\Data`. To check manually, right-click **Guide** and choose **Check for updates** or use **•••** in a compact window. The check contacts the public GitHub releases API. It sends no project content. Downloads are verified against the SHA-256 digest on GitHub. If offline, you can continue editing. Remove the app from Windows **Installed apps**. Your user data stays in place.
+
+The [original ZIP](https://github.com/Vayaris/OpenDub/releases/download/V1/OpenDub-V1-win-x64.zip) is optional for manual extraction. Its bundled documentation predates these EXEs. Follow this page for installation.
+
+### First run
+
+1. For media import, waveforms and export, install **FFmpeg and FFprobe** on PATH. Use a build with the `ass` filter and `libx264`. For transcription or voice reduction, also install **Python 3.12** with the Windows Python launcher.
+2. The included `Prepare.cmd` offers to install missing prerequisites through WinGet after confirmation. Skip it if you manage dependencies yourself. Restart the app after installation.
+3. Start `OpenDub.exe`. To switch languages, click **EN** or **FR** and restart. In a narrow window, use **•••** and choose the other language. You can also launch with `--en` or `--fr` for one session.
 
 To verify a download in PowerShell, compare the result below with the release checksum file.
 
 ```powershell
-Get-FileHash .\OpenDub-V1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\OpenDub-V1-Setup.exe -Algorithm SHA256
 ```
 
 ## From video to dub
@@ -65,7 +74,7 @@ The editor adapts to small windows and ultrawide desktops. Full-screen playback 
 
 ## Local processing and privacy
 
-- The first AI job asks for permission to fetch packages and model files. Processing runs on the CPU. The normal Windows build uses a virtual environment under `%LOCALAPPDATA%\OpenDub\venv` and stores model files in `Data` beside the executable. Allow enough disk space for downloaded weights, temporary audio and project backups.
+- The first AI job asks for permission to fetch packages and model files. Processing runs on the CPU. The normal Windows build uses a virtual environment under `%LOCALAPPDATA%\OpenDub\venv` and stores model files in `Data` beside the portable executable or in `%LOCALAPPDATA%\OpenDub\Data` for installed copies. Allow enough disk space for downloaded weights, temporary audio and project backups.
 - **Generate → Check models and hardware** checks the expected weights for base, small, speaker grouping and voice reduction. A missing optional model is normal before first use. Manual timing does not require an AI model.
 - Speaker grouping is experimental. Choose one, two or three voices and review assignments manually. Short turns and overlapping dialogue are particularly difficult.
 - OpenDub does not upload media for its built-in analysis. The optional [MCP bridge](docs/MCP.md) can provide project information to a client you authorize. That client may forward data to another service.
@@ -91,12 +100,12 @@ dotnet restore bridge --locked-mode
 dotnet publish bridge -c Release --no-restore -o dist/OpenDub-V1-win-x64/Bridge
 ```
 
-The desktop app is in `src/`, the local stdio connector in `bridge/`, and the Windows extraction helper in `setup/`. See [packaging notes](setup/README.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+The desktop app is in `src/`, the local stdio connector in `bridge/`, and the Windows packaging scripts in `setup/`. See [packaging notes](setup/README.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Troubleshooting
 
 - **No waveform or export fails:** check `ffmpeg -version`, `ffprobe -version`, and `ffmpeg -filters` in a new terminal. Check available disk space.
-- **Speech setup fails:** verify `py -3.12 --version`, internet access for the first download and write permissions for the app folder. Retry with a short, clearly spoken clip.
+- **Speech setup fails:** verify `py -3.12 --version`, internet access for the first download and write permissions for the data folder. Retry with a short, clearly spoken clip.
 - **Roles are mixed up:** set the expected speaker count, correct the assignments and lock reviewed words.
 - **Voice recording is out of sync:** use the take offset controls in 10 ms steps. Automatic hardware latency calibration is not available in V1.
 

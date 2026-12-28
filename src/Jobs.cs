@@ -17,7 +17,11 @@ partial class Studio
     CancellationTokenSource operation;
     readonly Stopwatch elapsed = new();
     string FF => Project.Tool("ffmpeg");
+#if INSTALLED
+    static string Data => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenDub", "Data");
+#else
     static string Data => Path.Combine(AppContext.BaseDirectory, "Data");
+#endif
     static string Python => Path.Combine(Data, "runtime", "python.exe");
     void Begin(bool cancellable = true)
     {

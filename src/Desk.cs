@@ -157,6 +157,15 @@ partial class Studio
         connect.ToolTip = L("Assistant local facultatif", "Optional local assistant");
         ToolButton(right, "\uE897", L("Guide", "Guide"), Guide);
         var help = right.Children[right.Children.Count - 1];
+        #if INSTALLED
+        var updates = new ContextMenu();
+        var check = new MenuItem { Header = L("Rechercher des mises à jour", "Check for updates") };
+        check.Click += (_, _) => CheckUpdates(true);
+        updates.Items.Add(check);
+        ((FrameworkElement)help).ContextMenu = updates;
+        ((FrameworkElement)help).ToolTip = L("Guide · clic droit pour les mises à jour", "Guide · right-click for updates");
+        ContentRendered += (_, _) => CheckUpdates(false);
+        #endif
         var microphone = Btn(right, L("Prises micro", "Mic takes"), Takes);
         more = Btn(right, "•••", () =>
         {
@@ -167,6 +176,9 @@ partial class Studio
             void Item(string label, Action action) => Btn(body, label, () => { chosen = action; dialog.Close(); });
             Item(L("Prises micro", "Mic takes"), Takes);
             Item(L("Guide", "Guide"), Guide);
+            #if INSTALLED
+            Item(L("Rechercher des mises à jour", "Check for updates"), () => CheckUpdates(true));
+            #endif
             Item(fr ? "EN · English" : "FR · Français", SwitchLanguage);
             Item(connect.Content.ToString(), Authorize);
             body.Children.Add(Caption(L("Projets récents", "Recent projects")));

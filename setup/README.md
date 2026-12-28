@@ -1,10 +1,24 @@
-# Packaging the Windows preview
+# Windows packaging
 
-Run the publish commands in the repository README. Use a clean staging directory, add the README, component notices and applicable dependency licenses, then run these commands from the repository root with Python 3.12 or later and the Windows .NET Framework compiler installed.
+Use the self-contained Windows x64 publish commands in the main README. Stage the portable application and Bridge with the README, component notices, and dependency licenses. Use an empty staging directory. Never include personal data or local model caches. Run from the repository root with Python 3.12+, NSIS 3 on PATH, .NET 10 SDK and the Windows .NET Framework compiler.
 
 ```powershell
-py -3.12 setup/pack.py dist/OpenDub-V1-win-x64
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /out:dist\OpenDub-Setup.exe .\setup\Setup.cs Package.cs
+dotnet publish src -c Release -r win-x64 --self-contained true -p:Installed=true -p:DebugType=None -o dist/installed
+New-Item -ItemType Directory dist/package
+Set-Location dist/package
+py -3.12 ../../setup/pack.py ../OpenDub-V1-win-x64
+py -3.12 -m zipfile -e ../OpenDub-V1-win-x64.zip payload
+py -3.12 ../../setup/manifest.py ../OpenDub-V1-win-x64.zip
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /resource:..\OpenDub-V1-win-x64.zip,Payload /resource:manifest.txt,Manifest /out:OpenDub-V1-Portable.exe ..\..\setup\Portable.cs Package.cs
+Copy-Item ../../setup/Windows.nsi .
+makensis Windows.nsi
+../../setup/test-updates.ps1 ../installed payload
 ```
 
-The script generates a ZIP, its checksum and a temporary Package.cs used by the installer. Recompile the helper whenever the ZIP changes. The installer expects the unmodified ZIP beside it. It verifies the embedded checksum and extracts into a new directory without replacing an existing installation. This is a local extraction helper, not a signed system installer.
+Use PowerShell 7.6+ for the last command. Check exit codes before continuing. The installer uses the same payload with the installed build of OpenDub.dll. Build both editions from the same runtime and dependencies. For isolated tests, compile with `makensis /DTEST Windows.nsi` and run the test installer with `/S /D=<absolute empty test path>`. This disables elevation, registry writes and shortcuts. The production installer targets 64-bit Program Files and requires administrator approval.
+
+## Release contract
+
+Publish a stable GitHub release on Vayaris/OpenDub with a numeric tag like `V1.1.0` and an asset named exactly `OpenDub-V1.1.0-Setup.exe`. Update currentRelease in src/Updates.cs, the project version, installer metadata, portable extraction directory and package names together. Keep the installation path, marker and uninstall registry key stable. Publish both EXEs and their checksums. The installed client considers up to 100 recent releases and skips drafts, prereleases and missing or invalid SHA-256 metadata. V1 is treated as 1.0.0. The portable client is compiled without update code.
+
+The original V1 tag predates standalone packaging. Setup.cs is the retired ZIP extraction helper.
