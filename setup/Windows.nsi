@@ -4,18 +4,18 @@ RequestExecutionLevel user
 OutFile "Test-Setup.exe"
 !else
 RequestExecutionLevel admin
-OutFile "OpenDub-V1-Setup.exe"
+OutFile "OpenDub-v1.0.0-Setup.exe"
 !endif
 !include "MUI2.nsh"
-Name "OpenDub V1"
+Name "OpenDub 1.0.0"
 InstallDir "$PROGRAMFILES64\OpenDub"
 SetCompressor zlib
 CRCCheck force
 ShowInstDetails show
 VIProductVersion "1.0.0.0"
 VIAddVersionKey "ProductName" "OpenDub"
-VIAddVersionKey "FileDescription" "OpenDub V1 machine-wide installer"
-VIAddVersionKey "FileVersion" "1.0.0 Preview 1"
+VIAddVersionKey "FileDescription" "OpenDub 1.0.0 machine-wide installer"
+VIAddVersionKey "FileVersion" "1.0.0"
 VIAddVersionKey "LegalCopyright" "OpenDub contributors"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenDub"
 !define MUI_ABORTWARNING
@@ -50,15 +50,15 @@ Section "OpenDub"
     File "..\installed\OpenDub.dll"
     IfErrors failed
     FileOpen $0 "$INSTDIR\OpenDub.install" w
-    FileWrite $0 "V1"
+    FileWrite $0 "v1.0.0"
     FileClose $0
     IfErrors failed
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     IfErrors failed
 !ifndef TEST
     CreateShortcut "$SMPROGRAMS\OpenDub.lnk" "$INSTDIR\OpenDub.exe"
-    WriteRegStr HKLM "${KEY}" "DisplayName" "OpenDub V1"
-    WriteRegStr HKLM "${KEY}" "DisplayVersion" "1.0.0-preview.1"
+    WriteRegStr HKLM "${KEY}" "DisplayName" "OpenDub 1.0.0"
+    WriteRegStr HKLM "${KEY}" "DisplayVersion" "1.0.0"
     WriteRegStr HKLM "${KEY}" "DisplayIcon" "$INSTDIR\OpenDub.exe"
     WriteRegStr HKLM "${KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKLM "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

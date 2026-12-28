@@ -292,7 +292,7 @@ partial class Studio : Window
             }
             if (pack && !file.Equals(Path.Combine(AppContext.BaseDirectory, "Dawn.odub"), StringComparison.OrdinalIgnoreCase))
                 Recent(file);
-            Title = "OpenDub  ·  1.0.0 Preview 1";
+            Title = "OpenDub  ·  1.0.0";
             fileName.Text = Path.GetFileName(file) == "Dawn.odub" ? L("Aube   ·   Projet exemple", "Dawn   ·   Sample project") : Path.GetFileName(display ?? file);
             Revoke();
             edit.Text = "";
