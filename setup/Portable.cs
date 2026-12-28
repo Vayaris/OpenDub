@@ -6,8 +6,8 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyTitle("OpenDub 1.0.0 Portable")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyTitle("OpenDub 1.0.1 Portable")]
+[assembly: AssemblyVersion("1.0.1.0")]
 class Portable
 {
     static string Hash(Stream stream)
@@ -22,7 +22,7 @@ class Portable
         try
         {
             var parent = AppDomain.CurrentDomain.BaseDirectory;
-            var target = Path.Combine(parent, "OpenDub-v1.0.0-Portable");
+            var target = Path.Combine(parent, "OpenDub-v1.0.1-Portable");
             var app = Path.Combine(target, "OpenDub.exe");
             bool first = !Directory.Exists(target);
             if (first)
@@ -57,7 +57,7 @@ class Portable
         }
         catch (Exception e)
         {
-            MessageBox.Show(e.Message + "\n\nUse a short, writable folder for OpenDub Portable.", "OpenDub 1.0.0 Portable", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(e.Message + "\n\nUse a short, writable folder for OpenDub Portable.", "OpenDub 1.0.1 Portable", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

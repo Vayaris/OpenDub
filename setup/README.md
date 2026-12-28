@@ -6,11 +6,11 @@ Use the self-contained Windows x64 publish commands in the main README. Stage th
 dotnet publish src -c Release -r win-x64 --self-contained true -p:Installed=true -p:DebugType=None -o dist/installed
 New-Item -ItemType Directory dist/package
 Set-Location dist/package
-py -3.12 ../../setup/pack.py ../OpenDub-v1.0.0-win-x64
-py -3.12 -m zipfile -e ../OpenDub-v1.0.0-win-x64.zip payload
-py -3.12 ../../setup/manifest.py ../OpenDub-v1.0.0-win-x64.zip
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /resource:..\OpenDub-v1.0.0-win-x64.zip,Payload /resource:manifest.txt,Manifest /out:OpenDub-v1.0.0-Portable.exe ..\..\setup\Portable.cs Package.cs
-Copy-Item ../../setup/Windows.nsi .
+py -3.12 ../../setup/pack.py ../OpenDub-v1.0.1-win-x64
+py -3.12 -m zipfile -e ../OpenDub-v1.0.1-win-x64.zip payload
+py -3.12 ../../setup/manifest.py ../OpenDub-v1.0.1-win-x64.zip
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32icon:../../src/OpenDub.ico /codepage:65001 /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /resource:..\OpenDub-v1.0.1-win-x64.zip,Payload /resource:manifest.txt,Manifest /out:OpenDub-v1.0.1-Portable.exe ..\..\setup\Portable.cs Package.cs
+Copy-Item ../../setup/Windows.nsi,../../src/OpenDub.ico .
 makensis Windows.nsi
 ../../setup/test-updates.ps1 ../installed payload
 ```

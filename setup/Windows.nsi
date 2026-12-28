@@ -4,28 +4,34 @@ RequestExecutionLevel user
 OutFile "Test-Setup.exe"
 !else
 RequestExecutionLevel admin
-OutFile "OpenDub-v1.0.0-Setup.exe"
+OutFile "OpenDub-v1.0.1-Setup.exe"
 !endif
 !include "MUI2.nsh"
-Name "OpenDub 1.0.0"
+Name "OpenDub 1.0.1"
 InstallDir "$PROGRAMFILES64\OpenDub"
 SetCompressor zlib
 CRCCheck force
 ShowInstDetails show
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.0.1.0"
 VIAddVersionKey "ProductName" "OpenDub"
-VIAddVersionKey "FileDescription" "OpenDub 1.0.0 machine-wide installer"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileDescription" "OpenDub 1.0.1 machine-wide installer"
+VIAddVersionKey "FileVersion" "1.0.1"
 VIAddVersionKey "LegalCopyright" "OpenDub contributors"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenDub"
+!define MUI_ICON "OpenDub.ico"
+!define MUI_UNICON "OpenDub.ico"
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "French"
+
+LangString DesktopLabel ${LANG_ENGLISH} "Create a desktop shortcut"
+LangString DesktopLabel ${LANG_FRENCH} "Créer un raccourci sur le bureau"
 
 Function .onInit
 !ifndef TEST
@@ -34,6 +40,7 @@ Function .onInit
 FunctionEnd
 
 Section "OpenDub"
+    SectionIn RO
     SetShellVarContext all
     SetRegView 64
     IfFileExists "$INSTDIR\*.*" 0 install
@@ -50,15 +57,15 @@ Section "OpenDub"
     File "..\installed\OpenDub.dll"
     IfErrors failed
     FileOpen $0 "$INSTDIR\OpenDub.install" w
-    FileWrite $0 "v1.0.0"
+    FileWrite $0 "v1.0.1"
     FileClose $0
     IfErrors failed
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     IfErrors failed
 !ifndef TEST
     CreateShortcut "$SMPROGRAMS\OpenDub.lnk" "$INSTDIR\OpenDub.exe"
-    WriteRegStr HKLM "${KEY}" "DisplayName" "OpenDub 1.0.0"
-    WriteRegStr HKLM "${KEY}" "DisplayVersion" "1.0.0"
+    WriteRegStr HKLM "${KEY}" "DisplayName" "OpenDub 1.0.1"
+    WriteRegStr HKLM "${KEY}" "DisplayVersion" "1.0.1"
     WriteRegStr HKLM "${KEY}" "DisplayIcon" "$INSTDIR\OpenDub.exe"
     WriteRegStr HKLM "${KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKLM "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -72,6 +79,17 @@ Section "OpenDub"
     done:
 SectionEnd
 
+Section "$(DesktopLabel)" DesktopShortcut
+!ifndef TEST
+    SetShellVarContext all
+    IfFileExists "$DESKTOP\OpenDub.lnk" done
+    CreateShortcut "$DESKTOP\OpenDub.lnk" "$INSTDIR\OpenDub.exe"
+    IfErrors done
+    WriteRegDWORD HKLM "${KEY}" "DesktopShortcut" 1
+    done:
+!endif
+SectionEnd
+
 Section "Uninstall"
     SetShellVarContext all
     SetRegView 64
@@ -79,6 +97,9 @@ Section "Uninstall"
     ReadRegStr $0 HKLM "${KEY}" "InstallLocation"
     StrCmp $0 "$INSTDIR" 0 skip
     Delete "$SMPROGRAMS\OpenDub.lnk"
+    ReadRegDWORD $1 HKLM "${KEY}" "DesktopShortcut"
+    StrCmp $1 "1" 0 +2
+    Delete "$DESKTOP\OpenDub.lnk"
     DeleteRegKey HKLM "${KEY}"
     skip:
 !endif

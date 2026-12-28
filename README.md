@@ -2,7 +2,7 @@
 
 **Make a dubbing track from a video, rehearse it against the picture, and record your own lines.** OpenDub is a Windows desktop editor with English and French interfaces. It works locally, without an OpenDub account.
 
-[Windows installer](https://github.com/Vayaris/OpenDub/releases/download/v1.0.0/OpenDub-v1.0.0-Setup.exe) · [Portable EXE](https://github.com/Vayaris/OpenDub/releases/download/v1.0.0/OpenDub-v1.0.0-Portable.exe) · [Release notes and checksums](https://github.com/Vayaris/OpenDub/releases/tag/v1.0.0) · [Compact window](docs/compact.png)
+[Windows installer](https://github.com/Vayaris/OpenDub/releases/download/v1.0.1/OpenDub-v1.0.1-Setup.exe) · [Portable EXE](https://github.com/Vayaris/OpenDub/releases/download/v1.0.1/OpenDub-v1.0.1-Portable.exe) · [Release notes and checksums](https://github.com/Vayaris/OpenDub/releases/tag/v1.0.1) · [Compact window](docs/compact.png)
 
 ![OpenDub showing two speakers, a scrolling dialogue band, a waveform and word-level timing controls](docs/editor.png)
 
@@ -10,7 +10,11 @@
 
 The strip below the picture shows words moving towards a fixed red line. Start speaking when a word reaches the line. A stretched word gives you more time to say it. Each role has its own row, so two actors can read overlapping dialogue.
 
-Try it with **Dawn**, the 14-second sample that opens on launch. Press Space, follow Eli and Mae, then double-click a word in the dialogue list to rehearse it again.
+### Start a project
+
+Choose **New project** to select a video or drop it onto the Projects screen. Save with Ctrl+S to create an .odub file. Use **Open project** for existing projects or select a recent file. Click the OpenDub mark in the editor to return to Projects without closing your work.
+
+For a guided first look, choose **Open sample · Dawn**. Press Space, follow Eli and Mae, then double-click a word in the dialogue list to rehearse it again. The sample never opens automatically.
 
 ## Install on Windows
 
@@ -18,12 +22,12 @@ Choose one Windows x64 download. Both EXEs include OpenDub, the .NET runtime, tw
 
 | Edition | How to run it | Updates |
 | --- | --- | --- |
-| [Windows installer](https://github.com/Vayaris/OpenDub/releases/download/v1.0.0/OpenDub-v1.0.0-Setup.exe) | Approve the administrator prompt. Setup installs to `%ProgramFiles%\OpenDub` for all users. Open **OpenDub** from Start. | Checks GitHub at startup. Accept a newer stable release to download it. Exit OpenDub to run setup and approve the Windows prompt. |
-| [Portable EXE](https://github.com/Vayaris/OpenDub/releases/download/v1.0.0/OpenDub-v1.0.0-Portable.exe) | Save in a short, writable path. Run it to extract and launch the adjacent `OpenDub-v1.0.0-Portable` folder. Keep the folder with the EXE. | Manual only. Download each new portable EXE into a fresh folder. Keep your projects and copy your old `Data` folder if needed. |
+| [Windows installer](https://github.com/Vayaris/OpenDub/releases/download/v1.0.1/OpenDub-v1.0.1-Setup.exe) | Approve the administrator prompt. Setup installs to `%ProgramFiles%\OpenDub` for all users. Leave **Create a desktop shortcut** checked for a desktop icon, or launch from Start. | Checks GitHub at startup. Accept a newer stable release to download it. Exit OpenDub to run setup and approve the Windows prompt. |
+| [Portable EXE](https://github.com/Vayaris/OpenDub/releases/download/v1.0.1/OpenDub-v1.0.1-Portable.exe) | Save in a short, writable path. Run it to extract and launch the adjacent `OpenDub-v1.0.1-Portable` folder. Keep the folder with the EXE. | Manual only. Download each new portable EXE into a fresh folder. Keep your projects and copy your old `Data` folder if needed. |
 
 The installed app stores preferences, recent paths and model data under `%LOCALAPPDATA%\OpenDub\Data`. To check manually, right-click **Guide** and choose **Check for updates** or use **•••** in a compact window. The check contacts the public GitHub releases API. It sends no project content. Downloads are verified against the SHA-256 digest on GitHub. If offline, you can continue editing. Remove the app from Windows **Installed apps**. Your user data stays in place.
 
-**Upgrading from V1 Preview** — Close OpenDub and run the stable installer manually once. The preview treats V1 as 1.0.0. Future stable versions use numeric tags such as v1.0.1.
+**Upgrading from 1.0.0** — Accept the download in OpenDub and close the app when prompted. Approve Windows elevation and complete setup. The update preserves per-user data.
 
 ### First run
 
@@ -34,7 +38,7 @@ The installed app stores preferences, recent paths and model data under `%LOCALA
 To verify a download in PowerShell, compare the result below with the release checksum file.
 
 ```powershell
-Get-FileHash .\OpenDub-v1.0.0-Setup.exe -Algorithm SHA256
+Get-FileHash .\OpenDub-v1.0.1-Setup.exe -Algorithm SHA256
 ```
 
 ## From video to dub
@@ -95,9 +99,9 @@ git clone https://github.com/Vayaris/OpenDub.git
 Set-Location OpenDub
 dotnet build src -c Release
 dotnet run --project tests -- demo
-dotnet publish src -c Release -r win-x64 --self-contained true -o dist/OpenDub-v1.0.0-win-x64
+dotnet publish src -c Release -r win-x64 --self-contained true -o dist/OpenDub-v1.0.1-win-x64
 dotnet restore bridge --locked-mode
-dotnet publish bridge -c Release --no-restore -o dist/OpenDub-v1.0.0-win-x64/Bridge
+dotnet publish bridge -c Release --no-restore -o dist/OpenDub-v1.0.1-win-x64/Bridge
 ```
 
 The desktop app is in `src/`, the local stdio connector in `bridge/`, and the Windows packaging scripts in `setup/`. See [packaging notes](setup/README.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
@@ -111,7 +115,7 @@ The desktop app is in `src/`, the local stdio connector in `bridge/`, and the Wi
 
 ## Roadmap
 
-A future **Live Dub** mode is planned for friends rehearsing together over Discord. The goal is shared playback, assigned roles, individual recordings and a combined dub. Version 1.0.0 supports local recording and exchanging role folders. It does not connect to Discord or synchronize remote sessions.
+A future **Live Dub** mode is planned for friends rehearsing together over Discord. The goal is shared playback, assigned roles, individual recordings and a combined dub. Version 1.0.1 supports local recording and exchanging role folders. It does not connect to Discord or synchronize remote sessions.
 
 Other work includes tighter word alignment, better overlap handling, recording latency calibration, more audio routing options and signed updates. These features have no announced release date.
 

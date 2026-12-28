@@ -107,6 +107,12 @@ partial class Studio
         finally { foreach (DockPanel row in rows.Children) row.Children.Clear(); }
         after?.Invoke();
     }
+    void SwitchLanguage()
+    {
+        Directory.CreateDirectory(Data);
+        File.WriteAllText(Path.Combine(Data, "language.txt"), fr ? "EN" : "FR");
+        MessageBox.Show(L("English will be used next time OpenDub starts.", "Le français sera utilisé au prochain démarrage."), "OpenDub");
+    }
     DockPanel Header()
     {
         var head = new DockPanel { Background = B("252421"), Height = 60, LastChildFill = true };
@@ -115,10 +121,11 @@ partial class Studio
         DockPanel.SetDock(right, Dock.Right);
         head.Children.Add(right);
         head.Children.Add(left);
-        var logo = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var h in new[] { 10, 20, 28, 16, 8 })
-            logo.Children.Add(new Border { Width = 3, Height = h, CornerRadius = new(1), Margin = new(1.5, 0, 1.5, 0), Background = B("E6B572") });
-        left.Children.Add(logo);
+        var home = Btn(left, L("Projets", "Projects"), ShowProjects);
+        home.Content = Mark(29);
+        home.ToolTip = L("Projets", "Projects");
+        home.Background = Brushes.Transparent;
+        System.Windows.Automation.AutomationProperties.SetName(home, home.ToolTip.ToString());
         var brand = Caption("OpenDub", 20, "FAF6EE");
         brand.FontWeight = FontWeights.SemiBold;
         left.Children.Add(brand);
@@ -144,12 +151,6 @@ partial class Studio
         Divider(left);
         ToolButton(left, "\uE7A7", L("Annuler", "Undo") + "   Ctrl+Z", () => History(undo, redo));
         ToolButton(left, "\uE7A6", L("Rétablir", "Redo") + "   Ctrl+Y", () => History(redo, undo));
-        void SwitchLanguage()
-        {
-            Directory.CreateDirectory(Data);
-            File.WriteAllText(Path.Combine(Data, "language.txt"), fr ? "EN" : "FR");
-            MessageBox.Show(L("English will be used next time OpenDub starts.", "Le français sera utilisé au prochain démarrage."), "OpenDub");
-        }
         var lang = Btn(right, fr ? "FR" : "EN", SwitchLanguage);
         lang.Background = Brushes.Transparent;
         connect = Btn(right, "MCP", Authorize);

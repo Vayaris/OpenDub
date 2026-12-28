@@ -71,12 +71,13 @@ partial class Studio : Window
         Background = B("11110F");
         Foreground = Brushes.White;
         FontSize = 14;
-        var root = new DockPanel();
+        var root = editor;
         var host = new DockPanel();
         Content = host;
         DockPanel.SetDock(workbar, Dock.Bottom);
         host.Children.Add(workbar);
-        host.Children.Add(root);
+        host.Children.Add(pages);
+        pages.Children.Add(editor);
         SetupTransport();
         void Add(UIElement el, Dock d)
         {
@@ -118,7 +119,7 @@ partial class Studio : Window
         Drop += (_, e) => { if (!busy && !cinema && e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length == 1) Safe(() => Import(files[0])); };
         PreviewKeyDown += (_, e) =>
         {
-            if (busy)
+            if (busy || atHome)
                 return;
             if (e.Key == System.Windows.Input.Key.F11 || cinema && e.Key == System.Windows.Input.Key.Escape)
             {
@@ -239,7 +240,12 @@ partial class Studio : Window
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(17) };
         timer.Tick += (_, _) => Tick();
         timer.Start();
-        Loaded += (_, _) => Safe(() => Import(Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(a => File.Exists(a)) is string file ? Path.GetFullPath(file) : Path.Combine(AppContext.BaseDirectory, "Dawn.odub")));
+        ShowProjects();
+        Loaded += (_, _) =>
+        {
+            if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(File.Exists) is string file)
+                Safe(() => Import(Path.GetFullPath(file)));
+        };
         Closing += (_, e) => { if (busy || !Confirm()) e.Cancel = true; };
         Closed += (_, _) => { Revoke(); timer.Stop(); waveform?.Cancel(); monitor.Close(); media.Close(); try { Directory.Delete(temp, true); } catch { } };
     }
@@ -292,7 +298,7 @@ partial class Studio : Window
             }
             if (pack && !file.Equals(Path.Combine(AppContext.BaseDirectory, "Dawn.odub"), StringComparison.OrdinalIgnoreCase))
                 Recent(file);
-            Title = "OpenDub  ·  1.0.0";
+            ShowEditor();
             fileName.Text = Path.GetFileName(file) == "Dawn.odub" ? L("Aube   ·   Projet exemple", "Dawn   ·   Sample project") : Path.GetFileName(display ?? file);
             Revoke();
             edit.Text = "";
@@ -374,6 +380,7 @@ partial class Studio : Window
     }
     void Tick()
     {
+        if (atHome) return;
         transport.Content = play ? "\uE769" : "\uE768";
         if (p == null || busy)
             return;

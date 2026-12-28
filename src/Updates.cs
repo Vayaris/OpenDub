@@ -11,7 +11,13 @@ partial class Studio
 {
     static readonly HttpClient github = new() { Timeout = TimeSpan.FromMinutes(10) };
     bool checking, ready;
-    static readonly Version currentRelease = new(1, 0, 0);
+    System.Windows.Controls.Button updateButton;
+    void UpdateStatus(string text)
+    {
+        status.Text = text;
+        if (updateButton != null) updateButton.Content = text;
+    }
+    static readonly Version currentRelease = new(1, 0, 1);
 
     internal static (Version Version, Uri Url, string Hash, long Size)? SelectUpdate(JsonElement releases)
     {
@@ -47,13 +53,18 @@ partial class Studio
 
     async void CheckUpdates(bool manual)
     {
-        if (checking || ready) return;
+        if (ready)
+        {
+            if (manual) MessageBox.Show(this, L("Fermez OpenDub pour installer la mise à jour.", "Exit OpenDub to install the update."), "OpenDub");
+            return;
+        }
+        if (checking) return;
         checking = true;
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/Vayaris/OpenDub/releases?per_page=100");
-            request.Headers.UserAgent.ParseAdd("OpenDub/1.0");
+            request.Headers.UserAgent.ParseAdd("OpenDub/1.0.1");
             using var response = await github.SendAsync(request, timeout.Token);
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -73,7 +84,7 @@ partial class Studio
             var path = Path.Combine(folder, Path.GetFileName(next.Url.LocalPath));
             try
             {
-                status.Text = L("Téléchargement de la mise à jour…", "Downloading update…");
+                UpdateStatus(L("Téléchargement…", "Downloading…"));
                 using var download = await github.GetAsync(next.Url);
                 download.EnsureSuccessStatusCode();
                 using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
@@ -81,7 +92,7 @@ partial class Studio
                 file.Position = 0;
                 await VerifyUpdate(file, next.Hash, next.Size);
             }
-            catch { status.Text = L("Échec du téléchargement", "Download failed"); File.Delete(path); throw; }
+            catch { UpdateStatus(L("Réessayer", "Retry update")); File.Delete(path); throw; }
             ready = true;
             Closed += (_, _) =>
             {
@@ -93,7 +104,7 @@ partial class Studio
                 }
                 catch { MessageBox.Show(L("Installation annulée ou impossible.", "Setup was cancelled or failed."), "OpenDub"); }
             };
-            status.Text = L("Mise à jour prête", "Update ready");
+            UpdateStatus(L("Mise à jour prête", "Update ready"));
             MessageBox.Show(this, L("Fermez OpenDub pour installer la mise à jour.", "Exit OpenDub to install the update."), "OpenDub");
             return;
         }
