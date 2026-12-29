@@ -108,8 +108,6 @@ Limits include 24 hours per project, 8 GiB per main media file, 24 roles and 512
 
 [Open the test report](docs/Validation.md) for reproduction steps, the hardware that was exercised and the checks that require a second machine or recording equipment.
 
-[Validation notes](docs/Validation.md) include test coverage and remaining hardware checks.
-
 ## Build and test
 
 Use Windows x64, the .NET 10 SDK and FFmpeg/FFprobe on PATH. The test suite uses the included fixtures and a temporary directory. Python is only needed for speech jobs and the optional packaging script.

@@ -9,7 +9,7 @@ Test platform: one Windows x64 workstation, FFmpeg and FFprobe on PATH, .NET 10 
 | Desktop | UI automation opened Projects, Dawn, Studio, Live Dub and Roles. Window captures cover compact, 16:9 and ultrawide layouts. The first cue in Dawn starts at 0.5 s with a 2.2 s default duration including tail. |
 | Recording workflow | A WAV imported in the portable Studio appeared on the track. The preview mix opened. A USB microphone was enumerated. The test did not capture private audio. |
 | Project creation | A test MP4 was selected through the New project wizard and a fresh .odub archive was saved automatically. |
-| Recovery | A line was approved on a sample project. The next recovery archive contained the approved state in its schema 5 manifest. |
+| Recovery | A line was approved on a sample project. The next recovery archive contained the approved state in its schema 5 manifest. The packaged portable launcher opened in French and English. Its editor reopened this archive with all 28 words. |
 | Analysis | Offline transcription on an RTX 5070 returned 23 words with confidence values after local cuBLAS setup. CPU fallback produced a transcript before cuBLAS was installed. The voice reduction worker produced a 12.63 s AAC bed. |
 | Live Dub | Two processes on the same PC rehearsed Signal over loopback. The independent protocol and archive tests cover reconnect, delayed commands, mismatched invitations, other projects, changed timings, repeated imports and role privacy. |
 | Updates | Selection and digest tests cover current, earlier, invalid and newer builds. The installed client uses a versioned setup EXE. The portable client has no update client. |
