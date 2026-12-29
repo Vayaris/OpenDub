@@ -29,7 +29,7 @@ $portableAsset=New-ReleaseFixture V5
 $portableAsset.assets[0].name='OpenDub-V5-Portable.exe'
 $draft=New-ReleaseFixture V6
 $draft.draft=$true
-if (Select-Fixture @($preview,$foreign,$portableAsset,$draft,(New-ReleaseFixture V1),(New-ReleaseFixture v1.0.1),(New-ReleaseFixture V0.9))) { throw 'Invalid release accepted' }
+if (Select-Fixture @($preview,$foreign,$portableAsset,$draft,(New-ReleaseFixture V1),(New-ReleaseFixture v1.0.1),(New-ReleaseFixture v1.1.0),(New-ReleaseFixture V0.9))) { throw 'Invalid release accepted' }
 $next=Select-Fixture @((New-ReleaseFixture v1.10.1),(New-ReleaseFixture V1.9))
 if ($next.Item1.ToString() -ne '1.10.1') { throw 'Wrong version' }
 $verify.Invoke($null,@($stream,$hash,[long]3)).GetAwaiter().GetResult()

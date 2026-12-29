@@ -17,6 +17,7 @@ partial class Studio
             List<string> files = File.Exists(RecentFile) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(RecentFile)) : new();
             if (add != null)
             {
+                CacheProjectFrame(add);
                 files.RemoveAll(f => string.Equals(f, add, StringComparison.OrdinalIgnoreCase));
                 files.Insert(0, add);
                 files = files.Take(8).ToList();
@@ -106,8 +107,16 @@ partial class Studio
                 count++;
             until[word.speaker] = Math.Max(end, word.outUs);
         }
-        warnings.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        warnings.Text = count + L(" chevauchement(s) sur un même rôle", " same-role overlap(s)");
+        var lanes = new long[3];
+        int conflicts = 0;
+        foreach (var word in timeline)
+        {
+            var lane = p.Row(word);
+            if (word.inUs < lanes[lane]) conflicts++;
+            lanes[lane] = Math.Max(lanes[lane],word.outUs);
+        }
+        warnings.Visibility = conflicts == 0 ? Visibility.Collapsed : Visibility.Visible;
+        warnings.Text = conflicts + L(" chevauchement(s) sur la bande", " band overlap(s)") + (count > 0 ? $" · {count} " + L("même rôle","same role") : "");
     }
     void RoleFolder()
     {
@@ -168,6 +177,22 @@ partial class Studio
             return $"{i + 1}    {Field(tags, "language")}   {Field(st, "codec_name")}   {Field(st, "channels")} ch    {Field(tags, "title")}".Trim();
         }).ToArray());
         panel.Children.Add(choice);
+        var preview = new MediaPlayer();
+        var playChoice = Btn(panel, L("Écouter 5 secondes", "Preview 5 seconds"), () => { });
+        playChoice.Click += async (_, _) =>
+        {
+            preview.Close();
+            playChoice.IsEnabled = false;
+            var wav = Path.Combine(temp, Guid.NewGuid() + ".wav");
+            try
+            {
+                await Run(FF, "-v", "error", "-nostdin", "-i", path, "-map", $"0:a:{choice.SelectedIndex}", "-t", "5", "-ac", "2", wav);
+                if (window.IsVisible) { preview.Open(new Uri(wav)); preview.Play(); }
+            }
+            catch (Exception ex) { if (window.IsVisible) MessageBox.Show(window, ex.Message); }
+            finally { playChoice.IsEnabled = true; }
+        };
+        window.Closed += (_, _) => preview.Close();
         Btn(panel, "OK", () => window.DialogResult = true, true);
         return window.ShowDialog() == true ? (choice.SelectedIndex, false) : null;
     }

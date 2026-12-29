@@ -35,7 +35,7 @@ partial class Studio : Window
     ComboBox roles = new() { Width = 95 };
     CheckBox delay = new() { Content = "+ 3 s", Foreground = Brushes.White, Margin = new(10) };
     Stack<Project> undo = new(), redo = new();
-    Project Snapshot() => p with { words = [.. p.words], speakers = new(p.speakers) };
+    Project Snapshot() => p with { words = [.. p.words], speakers = new(p.speakers), actors = new(p.actors), lineStates = new(p.lineStates), lineBreaks = new(p.lineBreaks), takes = [.. p.takes] };
     void History(Stack<Project> from, Stack<Project> to)
     {
         if (!from.TryPop(out var previous))
@@ -43,7 +43,8 @@ partial class Studio : Window
         to.Push(Snapshot());
         p = previous with
         {
-            takes = p.takes
+            takes = p.takes,
+            speakers = previous.speakers.Concat(p.speakers.Where(pair => !previous.speakers.ContainsKey(pair.Key) && p.takes.Any(t=>t.speaker == pair.Key))).ToDictionary()
         };
         Refresh();
     }
@@ -116,10 +117,10 @@ partial class Studio : Window
         }
 
         AllowDrop = true;
-        Drop += (_, e) => { if (!busy && !cinema && e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length == 1) Safe(() => Import(files[0])); };
+        Drop += (_, e) => { if (!busy && !studioOpen && !cinema && e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length == 1) Safe(() => Import(files[0])); };
         PreviewKeyDown += (_, e) =>
         {
-            if (busy || atHome)
+            if (busy || atHome || studioOpen || !IsEnabled || OwnedWindows.Count > 0)
                 return;
             if (e.Key == System.Windows.Input.Key.F11 || cinema && e.Key == System.Windows.Input.Key.Escape)
             {
@@ -136,6 +137,12 @@ partial class Studio : Window
                 if (e.Key == System.Windows.Input.Key.Right)
                     Jump(media.Position.TotalSeconds + 5);
                 e.Handled = true;
+                return;
+            }
+            if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift))
+            {
+                e.Handled = true;
+                Output(false, false, true);
                 return;
             }
             if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
@@ -200,14 +207,14 @@ partial class Studio : Window
             expand.Visibility = tight ? Visibility.Collapsed : Visibility.Visible;
             left.Margin = new(tight ? 2 : 13, 0, 0, 0);
             right.Margin = new(0, 0, tight ? 2 : 12, 0);
-            time.FontSize = tight ? 13 : 16;
-            time.Margin = new(tight ? 3 : 8);
-            loop.Margin = reduced.Margin = new(tight ? 3 : 8);
+            time.FontSize = tight ? 12 : 16;
+            time.Margin = new(tight ? 2 : 8);
+            loop.Margin = reduced.Margin = new(tight ? 2 : 8);
             loop.FontSize = reduced.FontSize = tight ? 12 : 14;
-            speed.Width = tight ? 64 : 78;
+            speed.Width = tight ? 58 : 78;
             foreach (var item in left.Children.OfType<Button>().Concat(right.Children.OfType<Button>()))
             {
-                item.Padding = new(tight ? 4 : 9, 5, tight ? 4 : 9, 5);
+                item.Padding = new(tight ? 3 : 9, 5, tight ? 3 : 9, 5);
                 item.FontSize = tight ? 14 : 16;
             }
         };
@@ -234,24 +241,26 @@ partial class Studio : Window
         list.SelectionChanged += (_, _) => { if (selected is Word w) { inspector.Text = (w.locked ? L("Verrouillé   ", "Locked   ") : "") + w.Clock + "    →    " + TimeSpan.FromTicks(w.outUs * 10).ToString(@"hh\:mm\:ss\.fff"); edit.Text = w.text; roles.SelectedValue = w.speaker; } };
         list.MouseDoubleClick += (_, _) => { if (selected is Word w) Jump(w.inUs / 1e6); };
 
-        media.MediaOpened += (_, _) => { if (opening && !media.NaturalDuration.HasTimeSpan) return; if (opening) { p = Project.New(media.NaturalDuration.TimeSpan.Ticks / 10); opening = false; Refresh(); LoadWave(); } media.Pause(); media.Position = TimeSpan.Zero; };
+        media.MediaOpened += (_, _) => { if (opening && !media.NaturalDuration.HasTimeSpan) return; if (opening) { p = Project.New(media.NaturalDuration.TimeSpan.Ticks / 10); opening = false; Refresh(); LoadWave(); CompletePreparation(); } media.Pause(); media.Position = TimeSpan.Zero; };
         media.MediaEnded += (_, _) => { if (play && loop.IsChecked == true && selected != null) { Pause(); Toggle(); } else { Pause(); Jump(0); } };
         media.MediaFailed += (_, e) => MessageBox.Show(e.ErrorException.Message + " / H.264 + AAC");
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(17) };
         timer.Tick += (_, _) => Tick();
         timer.Start();
+        StartRecovery();
         ShowProjects();
         Loaded += (_, _) =>
         {
             if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(File.Exists) is string file)
                 Safe(() => Import(Path.GetFullPath(file)));
         };
-        Closing += (_, e) => { if (busy || !Confirm()) e.Cancel = true; };
+        Closing += (_, e) => { if (busy || StudioCapturing || studioOpen || !Confirm()) e.Cancel = true; };
         Closed += (_, _) => { Revoke(); timer.Stop(); waveform?.Cancel(); monitor.Close(); media.Close(); try { Directory.Delete(temp, true); } catch { } };
     }
     bool Confirm() => (!renamed && undo.Count == 0) || MessageBox.Show(L("Ignorer les modifications ?", "Discard changes?"), "OpenDub", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
     void Import(string path)
     {
+        if (busy || studioOpen) return;
         if (Path.GetExtension(path).ToLowerInvariant() is ".odub" or ".bak")
             Open(path);
         else
@@ -276,11 +285,11 @@ partial class Studio : Window
         Refresh();
         list.SelectedItem = n;
     }
-    async void Open(string file, string display = null)
+    async void Open(string file, string display = null, Preparation plan = null)
     {
         try
         {
-            if (!Confirm())
+            if (studioOpen || !Confirm())
                 return;
             bool pack = Path.GetExtension(file).ToLowerInvariant() is ".odub" or ".bak";
             var path = pack ? Path.Combine(temp, Guid.NewGuid() + ".mp4") : file;
@@ -296,7 +305,12 @@ partial class Studio : Window
                 }
                 finally { Finish(); }
             }
-            if (pack && !file.Equals(Path.Combine(AppContext.BaseDirectory, "Dawn.odub"), StringComparison.OrdinalIgnoreCase))
+            bool recovering = IsDraft(file);
+            ForgetSnapshot();
+            projectPath = pack && !recovering && !file.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)
+                && !new[] { "Dawn.odub", "Signal.odub" }.Any(n => string.Equals(Path.Combine(AppContext.BaseDirectory, n), file, StringComparison.OrdinalIgnoreCase)) ? file : null;
+            projectWriteTime = projectPath == null ? default : File.GetLastWriteTimeUtc(projectPath);
+            if (projectPath != null)
                 Recent(file);
             ShowEditor();
             fileName.Text = Path.GetFileName(file) == "Dawn.odub" ? L("Aube   ·   Projet exemple", "Dawn   ·   Sample project") : Path.GetFileName(display ?? file);
@@ -310,10 +324,12 @@ partial class Studio : Window
             reduced.IsChecked = false;
             media.Close();
             play = false;
+            nextProject = plan;
             opening = !pack;
             p = next;
             video = path;
-            renamed = false;
+            renamed = recovering;
+            if (recovering) { restoredDraft = file; fileName.Text = L("Projet récupéré", "Recovered project"); }
             undo.Clear();
             Refresh();
             LoadWave();
@@ -357,7 +373,7 @@ partial class Studio : Window
         if (add && t >= p.durationUs)
             return;
         Remember();
-        var n = new Word(w?.id ?? Guid.NewGuid().ToString(), w?.inUs ?? t, w?.outUs ?? Math.Min(t + 500000, p.durationUs), roles.SelectedValue.ToString(), edit.Text.Trim());
+        var n = new Word(add ? Guid.NewGuid().ToString() : w.id, add ? t : w.inUs, add ? Math.Min(t + 500000, p.durationUs) : w.outUs, roles.SelectedValue.ToString(), edit.Text.Trim());
         if (!add)
             p.words.Remove(w);
         p.words.Add(n);
@@ -396,9 +412,9 @@ partial class Studio : Window
         Follow(t);
         DrawBand(t);
     }
-    async void Output(bool render, bool pair = false)
+    async void Output(bool render, bool pair = false, bool saveAs = false)
     {
-        if (p == null || busy)
+        if (p == null || busy || opening || studioOpen)
             return;
         if (pair && bedPath == null)
         {
@@ -407,13 +423,19 @@ partial class Studio : Window
         }
         Pause();
         var d = new SaveFileDialog { Filter = render ? "MP4|*.mp4" : "OpenDub|*.odub" };
-        if (d.ShowDialog() != true || !d.FileName.EndsWith(render ? ".mp4" : ".odub", StringComparison.OrdinalIgnoreCase) || string.Equals(d.FileName, bedPath, StringComparison.OrdinalIgnoreCase) || string.Equals(d.FileName, video, StringComparison.OrdinalIgnoreCase))
+        bool direct = !render && !saveAs && projectPath != null && File.Exists(projectPath)
+            && File.GetLastWriteTimeUtc(projectPath) == projectWriteTime;
+        if (direct) d.FileName = projectPath;
+        else if (!render && projectPath != null) d.FileName = Path.GetFileNameWithoutExtension(projectPath) + " - " + L("copie", "copy") + ".odub";
+        if ((!direct && d.ShowDialog(this) != true) || !d.FileName.EndsWith(render ? ".mp4" : ".odub", StringComparison.OrdinalIgnoreCase) || string.Equals(d.FileName, bedPath, StringComparison.OrdinalIgnoreCase) || string.Equals(d.FileName, video, StringComparison.OrdinalIgnoreCase))
             return;
         if (!render && new[] { "Dawn.odub", "Signal.odub" }.Any(name => string.Equals(d.FileName, Path.Combine(AppContext.BaseDirectory, name), StringComparison.OrdinalIgnoreCase)))
         {
             MessageBox.Show(L("Choisissez un autre nom pour conserver l’exemple.", "Use a different name to preserve the example."));
             return;
         }
+        if (!render && p.schemaVersion < 5 && p.NeedsV5() && File.Exists(d.FileName) &&
+            MessageBox.Show(this,L("Ce projet utilisera le format 5. Les anciennes versions ne pourront pas le lire. Une sauvegarde de la version précédente sera conservée. Continuer ?", "This project needs format 5. Older versions cannot open it. A backup of the previous file will be retained. Continue?"),"OpenDub",MessageBoxButton.YesNo, MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
         string second = Path.ChangeExtension(d.FileName, "reduced.mp4");
         if (pair && File.Exists(second))
         {
@@ -445,12 +467,16 @@ partial class Studio : Window
                 p = await Task.Run(() => p.Save(d.FileName, video, bedPath, cancel, x => Dispatcher.InvokeAsync(() => Report(x))));
                 review?.Invalidate();
                 fileName.Text = Path.GetFileName(d.FileName);
+                projectPath = d.FileName;
+                projectWriteTime = File.GetLastWriteTimeUtc(projectPath);
+                ForgetSnapshot(true);
                 Recent(d.FileName);
                 renamed = false;
                 undo.Clear();
                 redo.Clear();
             }
-            MessageBox.Show(pair ? d.FileName + Environment.NewLine + second : d.FileName);
+            if (!render) status.Text = L("Enregistré", "Saved") + "  ·  " + DateTime.Now.ToShortTimeString();
+            else MessageBox.Show(pair ? d.FileName + Environment.NewLine + second : d.FileName);
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { MessageBox.Show(e.Message); }

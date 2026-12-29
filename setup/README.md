@@ -6,16 +6,18 @@ Use the self-contained Windows x64 publish commands in the main README. Stage th
 dotnet publish src -c Release -r win-x64 --self-contained true -p:Installed=true -p:DebugType=None -o dist/installed
 New-Item -ItemType Directory dist/package
 Set-Location dist/package
-py -3.12 ../../setup/pack.py ../OpenDub-v1.0.1-win-x64
-py -3.12 -m zipfile -e ../OpenDub-v1.0.1-win-x64.zip payload
-py -3.12 ../../setup/manifest.py ../OpenDub-v1.0.1-win-x64.zip
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32icon:../../src/OpenDub.ico /codepage:65001 /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /resource:..\OpenDub-v1.0.1-win-x64.zip,Payload /resource:manifest.txt,Manifest /out:OpenDub-v1.0.1-Portable.exe ..\..\setup\Portable.cs Package.cs
+py -3.12 ../../setup/pack.py ../OpenDub-v1.1.0-win-x64
+py -3.12 -m zipfile -e ../OpenDub-v1.1.0-win-x64.zip payload
+py -3.12 ../../setup/manifest.py ../OpenDub-v1.1.0-win-x64.zip
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32icon:../../src/OpenDub.ico /codepage:65001 /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /resource:..\OpenDub-v1.1.0-win-x64.zip,Payload /resource:manifest.txt,Manifest /out:OpenDub-v1.1.0-Portable.exe ..\..\setup\Portable.cs Package.cs
 Copy-Item ../../setup/Windows.nsi,../../src/OpenDub.ico .
-makensis Windows.nsi
+makensis /INPUTCHARSET UTF8 Windows.nsi
 ../../setup/test-updates.ps1 ../installed payload
 ```
 
 Use PowerShell 7.6+ for the last command. Check exit codes before continuing. The installer uses the same payload with the installed build of OpenDub.dll. Build both editions from the same runtime and dependencies. For isolated tests, compile with `makensis /DTEST Windows.nsi` and run the test installer with `/S /D=<absolute empty test path>`. This disables elevation, registry writes and shortcuts. The production installer targets 64-bit Program Files and requires administrator approval.
+
+Build with the dependency licenses supplied by the corresponding .NET runtime. For NSIS 3.05 the French.nlf translation must match its declared code page (1252). Check the French text in the components page before release.
 
 ## Release contract
 

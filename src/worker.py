@@ -7,17 +7,7 @@ os.environ['PYTHONUTF8']='1'
 def assign_roles(words,samples,count):
     import hashlib, numpy as np, sherpa_onnx
     from scipy.cluster.hierarchy import linkage,cut_tree
-    model=Path(os.environ['OD_DATA'])/'speaker.onnx'
-    if not model.is_file() and os.getenv('HF_HUB_OFFLINE')!='1':
-        import urllib.request
-        model.parent.mkdir(parents=True,exist_ok=True)
-        tmp=model.with_suffix('.partial')
-        urllib.request.urlretrieve('https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx',tmp)
-        if hashlib.sha256(tmp.read_bytes()).hexdigest()!='98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5':
-            raise ValueError('Speaker model checksum mismatch')
-        tmp.replace(model)
-    if hashlib.sha256(model.read_bytes()).hexdigest()!='98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5':
-        raise ValueError('Speaker model checksum mismatch')
+    model=speaker_model()
     engine=sherpa_onnx.SpeakerEmbeddingExtractor(sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(model),num_threads=2))
     turns=[]
     for w in words:
@@ -39,7 +29,7 @@ def assign_roles(words,samples,count):
     labels=cut_tree(tree,n_clusters=min(count,len(turns))).ravel()
     seen={}
     for turn,label in zip(turns,labels):
-        speaker=seen.setdefault(int(label),'abc'[min(2,len(seen))])
+        speaker=seen.setdefault(int(label),'abcdefgh'[min(7,len(seen))])
         for w in turn:w['speaker']=speaker
 
 
@@ -62,16 +52,31 @@ def local_model(name):
 
 def words(src,model):
     import tempfile
+    cuda=Path(os.environ["OD_DATA"])/"cuda"/"nvidia"/"cublas"/"bin"
+    if os.name=="nt" and cuda.is_dir() and os.getenv("OD_DEVICE")=="cuda":
+        dll_directory=os.add_dll_directory(str(cuda))
+        os.environ["PATH"]=str(cuda)+os.pathsep+os.environ.get("PATH","")
     from faster_whisper import WhisperModel
     import numpy as np
-    engine=WhisperModel(local_model(model),local_files_only=os.getenv('HF_HUB_OFFLINE')=='1',device='cpu',compute_type='int8')
+    model_path=local_model(model)
+    def load(device):
+        return WhisperModel(model_path,local_files_only=os.getenv('HF_HUB_OFFLINE')=='1',device=device,compute_type="float16" if device=="cuda" else "int8")
     with tempfile.TemporaryDirectory(dir=os.getenv('OD_TEMP')) as folder:
         raw=Path(folder)/'mono.f32'
         subprocess.run([os.getenv("OD_FFMPEG","ffmpeg"),"-v","error","-nostdin","-i",src,"-vn","-ar","16000","-ac","1","-f","f32le",str(raw)],check=True)
         if not raw.stat().st_size:raise ValueError('No audio')
         samples=np.memmap(raw,dtype='<f4',mode='r')
         try:
-            return transcribe(engine,samples)
+            if os.getenv("OD_DEVICE")=="cuda":
+                try:
+                    import ctranslate2
+                    if ctranslate2.get_cuda_device_count()>0:
+                        print("CUDA",flush=True)
+                        return transcribe(load("cuda"),samples)
+                except (RuntimeError, ValueError, OSError):
+                    print("CUDA unavailable",flush=True)
+            print("CPU",flush=True)
+            return transcribe(load("cpu"),samples)
         finally:
             samples._mmap.close()
 
@@ -91,12 +96,12 @@ def transcribe(engine,samples):
                 a=left+round(w.start*16000)
                 b=left+round(w.end*16000)
                 if text and b>a and start<=(a+b)/2<end:
-                    out.append(dict(id=str(len(out)),inUs=round(a*62.5),outUs=round(b*62.5),speaker='a',text=text))
+                    out.append(dict(id=str(len(out)),inUs=round(a*62.5),outUs=round(b*62.5),speaker='a',text=text,confidence=round(float(w.probability),3)))
             print(f'{min(99,math.floor(100*(left+s.end*16000)/len(samples)))}%',flush=True)
         if out and not language:language=info.language
     if not out:raise ValueError('No speech detected')
     count=int(os.getenv('OD_VOICES','1'))
-    if count in (2,3):assign_roles(out,samples,count)
+    if 2<=count<=8:assign_roles(out,samples,count)
     print('100%',flush=True)
     return out
 
@@ -104,16 +109,7 @@ def transcribe(engine,samples):
 def bed(src,dest,ff):
     import numpy as np, onnxruntime as ort, hashlib, urllib.request, wave
     from scipy.signal import stft,istft
-    folder=Path(os.environ.get('OD_DATA',Path.home()/'.cache'/'opendub'))
-    folder.mkdir(parents=True,exist_ok=True)
-    model=folder/'HQ3.onnx'
-    if not model.is_file():
-        if os.getenv("HF_HUB_OFFLINE")=="1":raise FileNotFoundError("HQ3.onnx")
-        f=folder/'download.tmp'
-        urllib.request.urlretrieve('https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx',f)
-        f.replace(model)
-    if hashlib.sha256(model.read_bytes()).hexdigest()!='317554b07fe1ea5279a77f2b1520a41ea4b93432560c4ffd08792c30fddf9adc':
-        raise ValueError('Model checksum mismatch')
+    model=bed_model()
     opt=ort.SessionOptions()
     opt.intra_op_num_threads=4
     net=ort.InferenceSession(str(model),opt,providers=['CPUExecutionProvider'])
@@ -145,7 +141,50 @@ def bed(src,dest,ff):
     del data
     pcm.unlink()
     wav.unlink()
+def speaker_model():
+    import hashlib
+    model=Path(os.environ['OD_DATA'])/'speaker.onnx'
+    if not model.is_file() and os.getenv('HF_HUB_OFFLINE')!='1':
+        import urllib.request
+        model.parent.mkdir(parents=True,exist_ok=True)
+        tmp=model.with_suffix('.partial')
+        urllib.request.urlretrieve('https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx',tmp)
+        if hashlib.sha256(tmp.read_bytes()).hexdigest()!='98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5':
+            raise ValueError('Speaker model checksum mismatch')
+        tmp.replace(model)
+    if hashlib.sha256(model.read_bytes()).hexdigest()!='98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5':
+        raise ValueError('Speaker model checksum mismatch')
+    return model
+
+def bed_model():
+    import hashlib,urllib.request
+    folder=Path(os.environ.get('OD_DATA',Path.home()/'.cache'/'opendub'))
+    folder.mkdir(parents=True,exist_ok=True)
+    model=folder/'HQ3.onnx'
+    if not model.is_file():
+        if os.getenv("HF_HUB_OFFLINE")=="1":raise FileNotFoundError("HQ3.onnx")
+        f=folder/'download.tmp'
+        urllib.request.urlretrieve('https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx',f)
+        f.replace(model)
+    if hashlib.sha256(model.read_bytes()).hexdigest()!='317554b07fe1ea5279a77f2b1520a41ea4b93432560c4ffd08792c30fddf9adc':
+        raise ValueError('Model checksum mismatch')
+    return model
+
+def fetch(name):
+    if name=="speaker":speaker_model()
+    elif name=="HQ3":bed_model()
+    elif name in ("base","small"):local_model(name)
+    else:raise ValueError("Unknown model")
+    print("100%",flush=True)
+
 if __name__=='__main__':
     mode,src,dest,opt=sys.argv[1:]
-    if mode=='asr':Path(dest).write_text(json.dumps(words(src,opt)),encoding='utf8')
+    if mode=='probe':
+        import ctranslate2,ctypes
+        gpu=Path(os.environ["OD_DATA"])/"cuda"/"nvidia"/"cublas"/"bin"
+        with os.add_dll_directory(str(gpu)):
+            ctypes.WinDLL(str(gpu/"cublas64_12.dll"))
+            if not ctranslate2.get_cuda_device_count():raise RuntimeError("No compatible CUDA device")
+    elif mode=='fetch':fetch(opt)
+    elif mode in ('asr','clip'):Path(dest).write_text(json.dumps(words(src,opt)),encoding='utf8')
     else:bed(src,dest,opt)

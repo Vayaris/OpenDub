@@ -201,6 +201,42 @@ try
         throw new Exception("Unsafe replacement");
 
 
+    var room = Project.New(6000000);
+    room.speakers.Add("d", "Narrator");
+    room.actors["d"] = "Lee";
+    room.words.AddRange([new Word("one", 0, 100000, "d", "Hello") { confidence = .76 },
+        new Word("two", 200000, 400000, "d", "there"),
+        new Word("three", 1150000, 1450000, "d", "Later")]);
+    if (room.Lines().Count != 2 || room.Lines()[0].text != "Hello there" || room.Row(room.words[0]) > 2)
+        throw new Exception("Line grouping or lane overflow");
+    room.lineBreaks.Add("two");
+    room.lineStates["one"] = "review";
+    room.Save(dir + "/v5clean.odub", v);
+    var clean = Project.Load(dir + "/v5clean.odub", dir + "/v5clean.mp4");
+    if (clean.schemaVersion != 5 || clean.Lines().Count != 3 || clean.words[0].confidence != .76 ||
+        clean.actors["d"] != "Lee" || clean.lineStates["one"] != "review") throw new Exception("v5 cast");
+    for (int i = 0; i < 62; i++)
+    {
+        raw[^1] = (byte)i;
+        var path = dir + $"/attempt{i}.wav";
+        File.WriteAllBytes(path, raw);
+        room.Attach(path, 0, "d", "one");
+    }
+    room.PickTake(room.takes[1].id);
+    room.PickTake(room.takes[2].id);
+    room.takes[2] = room.takes[2] with { gainDb = -4 };
+    room.Save(dir + "/v5.odub", v, audio);
+    var again = Project.Load(dir + "/v5.odub", dir + "/v5.mp4", out var v5bed);
+    if (again.schemaVersion != 5 || again.takes.Count != 62 || again.takes.Single(t => t.chosen).gainDb != -4 || v5bed == null)
+        throw new Exception("v5 mix state");
+    var migrated = Project.Load(bundle, dir + "/migrate.mp4", out var backing4);
+    migrated.PickTake(migrated.takes[0].id);
+    migrated.Save(bundle, dir + "/migrate.mp4", backing4);
+    if (Project.Load(bundle, dir + "/v5-from-v4.mp4").schemaVersion != 5 ||
+        Project.Load(Directory.GetFiles(dir, "bundle.odub.*.bak").Single(), dir + "/v4-backup.mp4").schemaVersion != 4)
+        throw new Exception("v4 migration backup");
+    Console.WriteLine("OK v5 round trip, grouping, cast, 62 variants, retained take, gain and v4 backup");
+
     var file = dir + "/unchanged.mp4";
     File.WriteAllText(file, "original");
     using (var stop = new CancellationTokenSource())
@@ -243,9 +279,13 @@ try
         File.Delete(dir + "/b.wav");
         var reopened = Project.Load(dir + "/dawn.odub", dir + "/again.mp4", out var backing);
         reopened.Mix(dir + "/again.mp4", backing, reopened.takes, dir + "/dub.mp4", CancellationToken.None, _ => { });
+        if (reopened.takes.Any(t => Math.Abs(t.durationUs - 2000000) > 40000)) throw new Exception("Take duration");
+        reopened.takes[0] = reopened.takes[0] with { gainDb = -12 };
+        reopened.Mix(dir + "/again.mp4", backing, reopened.takes, dir + "/gain.mp4", CancellationToken.None, _ => { });
         reopened.Render(dir + "/again.mp4", dir + "/reference.mp4", 3, gpu: true);
         reopened.Remix(dir + "/reference.mp4", backing, dir + "/paired.mp4", 3, CancellationToken.None);
         string Hash(string file, string track) => RunFfmpeg("-i", file, "-map", "0:" + track + ":0", "-c", "copy", "-f", "hash", "-");
+        if (Hash("dub.mp4", "a") == Hash("gain.mp4", "a")) throw new Exception("Gain not rendered");
         if (Hash("reference.mp4", "v") != Hash("paired.mp4", "v") || Hash("reference.mp4", "a") == Hash("paired.mp4", "a"))
             throw new Exception("Paired streams");
         Console.WriteLine("OK v4 audio + 2 takes, mix, matched video, distinct audio");

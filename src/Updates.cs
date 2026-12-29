@@ -10,14 +10,14 @@ using System.Windows;
 partial class Studio
 {
     static readonly HttpClient github = new() { Timeout = TimeSpan.FromMinutes(10) };
-    bool checking, ready;
+    bool checking, ready, pendingUpdate;
     System.Windows.Controls.Button updateButton;
     void UpdateStatus(string text)
     {
         status.Text = text;
         if (updateButton != null) updateButton.Content = text;
     }
-    static readonly Version currentRelease = new(1, 0, 1);
+    static readonly Version currentRelease = new(1, 1, 0);
 
     internal static (Version Version, Uri Url, string Hash, long Size)? SelectUpdate(JsonElement releases)
     {
@@ -53,6 +53,7 @@ partial class Studio
 
     async void CheckUpdates(bool manual)
     {
+        if (!manual && !prefs.AutoUpdate) return;
         if (ready)
         {
             if (manual) MessageBox.Show(this, L("Fermez OpenDub pour installer la mise à jour.", "Exit OpenDub to install the update."), "OpenDub");
@@ -64,7 +65,7 @@ partial class Studio
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/Vayaris/OpenDub/releases?per_page=100");
-            request.Headers.UserAgent.ParseAdd("OpenDub/1.0.1");
+            request.Headers.UserAgent.ParseAdd("OpenDub/1.1.0");
             using var response = await github.SendAsync(request, timeout.Token);
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -75,7 +76,12 @@ partial class Studio
                 if (manual) MessageBox.Show(this, L("Aucune mise à jour stable disponible.", "No stable update available."), "OpenDub");
                 return;
             }
-            if (busy || (!manual && !IsActive)) return;
+            if (!manual && (!IsActive || busy || studioOpen || OwnedWindows.Count > 0))
+            {
+                pendingUpdate = true;
+                return;
+            }
+            if (busy || StudioCapturing) return;
             if (MessageBox.Show(this, L($"Télécharger OpenDub {next.Version} depuis GitHub et lancer l’installation à la fermeture ?",
                 $"Download OpenDub {next.Version} from GitHub and run setup when you exit?"), "OpenDub",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;

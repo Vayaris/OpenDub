@@ -189,7 +189,7 @@ partial class Studio
         band.Height = style.Height;
         var panel = new StackPanel { Width = 195, Height = style.Height, Background = B("FFF9EF"), ClipToBounds = true };
         int row = 0;
-        foreach (var name in p.speakers.Values)
+        foreach (var name in p.LaneNames())
             panel.Children.Add(new Viewbox { Height = style.RowHeight, Width = 175, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, Child = new TextBlock { Text = timeline.Any(w => p.Row(w) == row) ? name : "", FontFamily = script, FontWeight = FontWeights.Bold, Padding = new(15, 0, 0, 0), FontSize = style.LabelSize, Foreground = B(style.Colors[row++]) } });
         Panel.SetZIndex(panel, 1);
         band.Children.Add(panel);

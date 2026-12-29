@@ -43,8 +43,10 @@ public readonly record struct BandStyle(int Speed, int Bar, int Height, bool Pri
     public string[] Colors => Warm ? ["944B2C", "694775", "33624D"] : ["A55223", "19549B", "106B49"];
 }
 
+public record DialogueLine(string id, string speaker, long inUs, long outUs, string text, List<Word> words);
 public record Word(string id, long inUs, long outUs, string speaker, string text, bool locked = false)
 {
+    public double? confidence { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string Role
     {
@@ -54,6 +56,9 @@ public record Word(string id, long inUs, long outUs, string speaker, string text
 }
 public record Take(string id, string label, long startUs, string speaker, string cueId)
 {
+    public double gainDb { get; init; }
+    public bool chosen { get; init; }
+    public long durationUs { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string LocalFile
     {
@@ -63,10 +68,77 @@ public record Take(string id, string label, long startUs, string speaker, string
 }
 public record Project(string formatId, int schemaVersion, string projectId, int revision, long durationUs, Dictionary<string, string> speakers, List<Word> words, Dictionary<string, string> assets, JsonElement layout)
 {
+    public const int MaxSpeakers = 24, MaxTakes = 512;
+    public Dictionary<string, string> actors { get; init; } = new();
+    public Dictionary<string, string> lineStates { get; init; } = new();
+    public List<string> lineBreaks { get; init; } = [];
+    public bool NeedsV5() => schemaVersion >= 5 || speakers.Count > 3 || actors.Count > 0 ||
+        lineStates.Count > 0 || lineBreaks.Count > 0 || takes.Count > 60 || takes.Any(t => t.chosen || t.gainDb != 0);
+
+    public List<DialogueLine> Lines()
+    {
+        var breaks = lineBreaks.ToHashSet(StringComparer.Ordinal);
+        var result = new List<DialogueLine>();
+        foreach (var group in words.GroupBy(w => w.speaker))
+        {
+            var line = new List<Word>();
+            long end = 0;
+            void Emit()
+            {
+                if (line.Count == 0) return;
+                result.Add(new(line[0].id, group.Key, line[0].inUs, end, string.Join(" ", line.Select(w => w.text)), line));
+                line = [];
+                end = 0;
+            }
+            foreach (var word in group.OrderBy(w => w.inUs))
+            {
+                if (breaks.Contains(word.id) || word.inUs - end >= 750000) Emit();
+                line.Add(word);
+                end = Math.Max(end, word.outUs);
+            }
+            Emit();
+        }
+        return result.OrderBy(x => x.inUs).ToList();
+    }
+
+    public void PickTake(string id)
+    {
+        var selected = takes.Single(t => t.id == id);
+        for (int i = 0; i < takes.Count; i++)
+        {
+            var t = takes[i];
+            if (t.id == id || (t.speaker == selected.speaker && t.cueId == selected.cueId &&
+                                (t.cueId != null || t.startUs == selected.startUs)))
+                takes[i] = t with { chosen = t.id == id };
+        }
+    }
+
+    // Unknown WAV duration is left unset. FFmpeg verifies the stream at playback/export.
+    static long WaveDuration(Stream file)
+    {
+        file.Position = 12;
+        using var r = new BinaryReader(file, System.Text.Encoding.ASCII, true);
+        uint bytesPerSecond = 0;
+        for (int n = 0; n < 128 && file.Position + 8 <= file.Length; n++)
+        {
+            uint tag = r.ReadUInt32(), size = r.ReadUInt32();
+            long next = file.Position + size + (size & 1);
+            if (file.Position + size > file.Length) return 0;
+            if (tag == 0x20746d66 && size >= 16)
+            {
+                file.Position += 8;
+                bytesPerSecond = r.ReadUInt32();
+            }
+            if (tag == 0x61746164 && bytesPerSecond > 0)
+                return Math.Min(86400000000L, 1000000L * size / bytesPerSecond);
+            file.Position = next;
+        }
+        return 0;
+    }
     public List<Take> takes { get; init; } = [];
     public Take Attach(string file, long start, string role, string cue)
     {
-        if (takes.Count >= 60 || start < 0 || start >= durationUs || !speakers.ContainsKey(role))
+        if (takes.Count >= MaxTakes || start < 0 || start >= durationUs || !speakers.ContainsKey(role))
             throw new InvalidDataException();
         using var src = File.OpenRead(file);
         if (src.Length is < 44 or > 268435456)
@@ -79,17 +151,24 @@ public record Project(string formatId, int schemaVersion, string projectId, int 
         var key = Convert.ToHexString(SHA256.HashData(src)).ToLowerInvariant();
         if (takes.Any(t => t.id == key))
             throw new InvalidDataException("Duplicate WAV");
-        var item = new Take(key, Path.GetFileName(file), start, role, cue) { LocalFile = file };
+        var item = new Take(key, Path.GetFileName(file), start, role, cue) { LocalFile = file, durationUs = WaveDuration(src) };
         takes.Add(item);
         return item;
     }
     const string Id = "7ec4a886-9af7-47a8-b1e9-b7e7af1b61d5";
     public static Project New(long us) => new(Id, 1, Guid.NewGuid().ToString(), 0, us, new() { { "a", "A" }, { "b", "B" }, { "c", "C" } }, [], new(), JsonSerializer.SerializeToElement(new { bar = .2, height = .25, lanes = 3, pxPerSecondAt1920 = 600 }));
     public static double X(long start, long now) => new BandStyle(600, 384, 270, false, false).X(start, now);
-    public int Row(Word w) => speakers.Keys.ToList().IndexOf(w.speaker);
+    public int Row(Word w) => Math.Max(0, speakers.Keys.ToList().IndexOf(w.speaker)) % 3;
+    public IEnumerable<string> LaneNames()
+    {
+        var used = words.Select(w => w.speaker).ToHashSet();
+        for (int i = 0; i < 3; i++)
+            yield return string.Join(" / ", speakers.Where((s, j) => j % 3 == i && used.Contains(s.Key)).Select(s => s.Value));
+    }
     public List<Word> Merge(IEnumerable<Word> analysis)
     {
-        var keep = words.Where(w => w.locked).ToList();
+        var anchors = takes.Select(t => t.cueId).OfType<string>().ToHashSet();
+        var keep = words.Where(w => w.locked || anchors.Contains(w.id)).ToList();
         var spans = keep.OrderBy(w => w.inUs).ToArray();
         int index = 0;
         foreach (var w in analysis.OrderBy(w => w.inUs))
@@ -116,21 +195,21 @@ public record Project(string formatId, int schemaVersion, string projectId, int 
         bed = null;
         using var z = ZipFile.OpenRead(file);
         var e = z.GetEntry("manifest.json");
-        if (z.Entries.Count is < 2 or > 63 || e == null || e.Length > 8000000)
+        if (z.Entries.Count is < 2 or > MaxTakes + 3 || e == null || e.Length > 8000000)
             throw new InvalidDataException();
         using var stream = e.Open();
         var p = JsonSerializer.Deserialize<Project>(stream);
-        if (p?.formatId != Id || p.schemaVersion is not (1 or 2 or 3 or 4) || p.takes == null || p.assets == null ||
+        if (p?.formatId != Id || p.schemaVersion is not (1 or 2 or 3 or 4 or 5) || p.takes == null || p.assets == null || p.actors == null || p.lineStates == null || p.lineBreaks == null ||
            (p.schemaVersion < 4 && (p.takes.Count != 0 || p.assets.Count != Math.Min(2, p.schemaVersion))) ||
-           z.Entries.Count != 1 + p.assets.Count || p.speakers == null || p.words == null || p.speakers.Count is < 1 or > 3 || p.durationUs <= 0 || p.durationUs > 86400000000L || p.words.Any(w => w == null || string.IsNullOrEmpty(w.id) || w.speaker == null || w.inUs < 0 || w.outUs <= w.inUs || w.outUs > p.durationUs || !p.speakers.ContainsKey(w.speaker) || string.IsNullOrEmpty(w.text)) || p.words.Select(w => w.id).Distinct().Count() != p.words.Count)
+           z.Entries.Count != 1 + p.assets.Count || p.speakers == null || p.words == null || p.speakers.Count is < 1 or > MaxSpeakers || (p.schemaVersion < 5 && p.speakers.Count > 3) || p.durationUs <= 0 || p.durationUs > 86400000000L || p.words.Any(w => w == null || string.IsNullOrEmpty(w.id) || w.speaker == null || w.inUs < 0 || w.outUs <= w.inUs || w.outUs > p.durationUs || !p.speakers.ContainsKey(w.speaker) || string.IsNullOrEmpty(w.text)) || p.words.Select(w => w.id).Distinct().Count() != p.words.Count)
             throw new InvalidDataException();
         bool audio = p.assets.ContainsKey(Audio);
         bool reduced = p.assets.ContainsKey(Reduced);
-        if (p.schemaVersion == 4)
+        if (p.schemaVersion >= 4)
         {
-            if (p.takes.Count is < 1 or > 60 || (audio && reduced) || p.assets.Count != 1 + (audio || reduced ? 1 : 0) + p.takes.Count ||
+            if (p.takes.Count > MaxTakes || (p.schemaVersion == 4 && p.takes.Count is < 1 or > 60) || (audio && reduced) || p.assets.Count != 1 + (audio || reduced ? 1 : 0) + p.takes.Count ||
                p.takes.Any(t => t == null || t.id == null || !System.Text.RegularExpressions.Regex.IsMatch(t.id, @"^[a-f0-9]{64}\z") ||
-               t.startUs < 0 || t.startUs >= p.durationUs || t.speaker == null || !p.speakers.ContainsKey(t.speaker) ||
+               t.durationUs is < 0 or > 86400000000L || !double.IsFinite(t.gainDb) || t.gainDb is < -60 or > 12 || t.startUs < 0 || t.startUs >= p.durationUs || t.speaker == null || !p.speakers.ContainsKey(t.speaker) ||
                !p.assets.TryGetValue(t.Asset, out var digest) || digest != t.id || z.GetEntry(t.Asset)?.Length > 268435456) ||
                p.takes.Select(t => t.id).Distinct().Count() != p.takes.Count)
                 throw new InvalidDataException();
@@ -181,9 +260,9 @@ public record Project(string formatId, int schemaVersion, string projectId, int 
         {
             Extract(master, target);
             extracted.Add(target);
-            if (p.schemaVersion is 2 or 3 || p.schemaVersion == 4 && (audio || reduced))
+            if (p.schemaVersion is 2 or 3 || p.schemaVersion >= 4 && (audio || reduced))
             {
-                bool m4a = p.schemaVersion == 3 || p.schemaVersion == 4 && audio;
+                bool m4a = p.schemaVersion == 3 || p.schemaVersion >= 4 && audio;
                 var second = Path.ChangeExtension(target, m4a ? "reduced.m4a" : "reduced.mp4");
                 Extract(m4a ? Audio : Reduced, second);
                 extracted.Add(second);
@@ -203,7 +282,7 @@ public record Project(string formatId, int schemaVersion, string projectId, int 
     public Project Save(string path, string video, string bed = null, CancellationToken cancel = default, Action<double> progress = null)
     {
         cancel.ThrowIfCancellationRequested();
-        if ((schemaVersion is 2 or 3 || schemaVersion == 4 && (assets.ContainsKey(Audio) || assets.ContainsKey(Reduced))) && bed == null)
+        if ((schemaVersion is 2 or 3 || schemaVersion >= 4 && (assets.ContainsKey(Audio) || assets.ContainsKey(Reduced))) && bed == null)
             throw new InvalidOperationException("Missing reduced track");
         var tmp = path + "." + Guid.NewGuid() + ".partial";
         try
@@ -211,7 +290,7 @@ public record Project(string formatId, int schemaVersion, string projectId, int 
             var p = this with
             {
                 revision = revision + 1,
-                schemaVersion = takes.Count > 0 ? 4 : bed == null ? 1 : Path.GetExtension(bed) == ".m4a" ? 3 : 2,
+                schemaVersion = NeedsV5() ? 5 : takes.Count > 0 ? 4 : bed == null ? 1 : Path.GetExtension(bed) == ".m4a" ? 3 : 2,
                 assets = new()
             };
             long total = new FileInfo(video).Length + (bed == null ? 0 : new FileInfo(bed).Length) + takes.Sum(t => new FileInfo(t.LocalFile).Length);
@@ -299,9 +378,10 @@ public record Project(string formatId, int schemaVersion, string projectId, int 
             string Clean(string t) => t.Replace("\\", "").Replace("{", "").Replace("}", "").ReplaceLineEndings(" ");
             for (int i = 0; i < delay; i++)
                 lines.Add($"Dialogue: 1,{stamp(i)},{stamp(i + 1)},Default,,0,0,0,,{{\\an5\\pos(960,{style.Top / 2})\\fs120\\c&HFFFFFF&\\bord3}}{delay - i}");
-            for (int i = 0; i < speakers.Count; i++)
+            var laneNames = LaneNames().ToArray();
+            for (int i = 0; i < 3; i++)
                 if (words.Any(w => Row(w) == i))
-                    lines.Add($"Dialogue: 2,0:00:00.00,{stamp(durationUs / 1e6 + delay)},Default,,0,0,0,,{{\\pos(15,{style.Center(i)})\\c&H{colors[i]}&\\fs{style.LabelSize}}}{Clean(speakers.Values.ElementAt(i))}");
+                    lines.Add($"Dialogue: 2,0:00:00.00,{stamp(durationUs / 1e6 + delay)},Default,,0,0,0,,{{\\pos(15,{style.Center(i)})\\c&H{colors[i]}&\\fs{style.LabelSize}}}{Clean(laneNames[i])}");
             foreach (var w in words)
             {
                 double t = w.inUs / 1e6 + delay, a = Math.Max(0, t - style.Future / 1e6), b = w.outUs / 1e6 + delay + style.Bar / (double)style.Speed;
@@ -418,7 +498,7 @@ public record Project(string formatId, int schemaVersion, string projectId, int 
                         throw new InvalidDataException("WAV");
                 Args("-i", clip.LocalFile);
                 var offset = (clip.startUs * 48 + 500) / 1000;
-                filters.Add($"[{input}:a:0]aresample=48000,adelay={offset}S:all=1,apad[t{input}]");
+                filters.Add($"[{input}:a:0]aresample=48000,volume={clip.gainDb.ToString(CultureInfo.InvariantCulture)}dB,adelay={offset}S:all=1,apad[t{input}]");
                 mix += $"[t{input}]";
                 input++;
             }

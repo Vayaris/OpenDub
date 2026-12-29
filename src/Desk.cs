@@ -54,7 +54,7 @@ partial class Studio
         Pause();
         var box = new StackPanel { Margin = new(23) };
         var title = export ? L("Exporter la vidéo", "Export video") : L("Génération locale", "Local generation");
-        var dialog = new Window { Owner = this, Title = title, Background = B("242320"), Foreground = B("F5F2ED"), FontSize = 14, Width = 478, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = box, ResizeMode = ResizeMode.NoResize };
+        var dialog = new Window { Owner = this, Title = title, Background = B("262622"), Foreground = B("F5F2ED"), FontSize = 14, Width = 478, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = box, ResizeMode = ResizeMode.NoResize };
         Dark(dialog);
         var heading = Caption(title, 23, "F7F1E6");
         heading.FontWeight = FontWeights.SemiBold;
@@ -97,6 +97,7 @@ partial class Studio
             Command(L("Transcrire et atténuer les voix", "Transcribe and reduce voices"), () => Job("both"), true);
             Command(L("Transcrire seulement", "Transcribe only"), () => Job("asr"));
             Command(L("Atténuer les voix seulement", "Reduce voices only"), () => Job("bed"));
+            Command(L("Modèles IA", "AI models"), ModelCenter);
             Command(L("Vérifier les modèles et le matériel", "Check models and hardware"), InspectModels);
         }
         Limit(dialog, box);
@@ -115,112 +116,124 @@ partial class Studio
     }
     DockPanel Header()
     {
-        var head = new DockPanel { Background = B("252421"), Height = 60, LastChildFill = true };
-        var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new(15, 0, 0, 0) };
-        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 15, 0) };
+        var head = new DockPanel { Background = B("22221F"), Height = 62, LastChildFill = true };
+        var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(right, Dock.Right);
         head.Children.Add(right);
         head.Children.Add(left);
         var home = Btn(left, L("Projets", "Projects"), ShowProjects);
-        home.Content = Mark(29);
+        home.Content = Mark(30);
         home.ToolTip = L("Projets", "Projects");
         home.Background = Brushes.Transparent;
         System.Windows.Automation.AutomationProperties.SetName(home, home.ToolTip.ToString());
-        var brand = Caption("OpenDub", 20, "FAF6EE");
+        var brand = Caption("OpenDub", 18, "FAF6EE");
         brand.FontWeight = FontWeights.SemiBold;
         left.Children.Add(brand);
         Divider(left);
-        Btn(left, L("Ouvrir", "Open"), Choose).Background = Brushes.Transparent;
-        recent.Width = 142;
-        left.Children.Add(recent);
+        IconAction(left, "\uE8E5", L("Ouvrir", "Open"), Choose, iconOnly:true);
         Recent();
-        recent.DropDownClosed += (_, _) => Safe(() =>
-        {
-            if (recent.SelectedItem is not ComboBoxItem item || item.Tag is not string path)
-                return;
-            recent.SelectedIndex = 0;
-            if (path == "")
-            {
-                File.Delete(RecentFile);
-                Recent();
-            }
-            else
-                Open(path);
-        });
         ToolButton(left, "\uE74E", L("Enregistrer", "Save") + "   Ctrl+S", () => Output(false));
         Divider(left);
         ToolButton(left, "\uE7A7", L("Annuler", "Undo") + "   Ctrl+Z", () => History(undo, redo));
         ToolButton(left, "\uE7A6", L("Rétablir", "Redo") + "   Ctrl+Y", () => History(redo, undo));
-        var lang = Btn(right, fr ? "FR" : "EN", SwitchLanguage);
-        lang.Background = Brushes.Transparent;
+        var participants = IconAction(right, "\uE716", L("Rôles", "Roles"), RolesPanel);
+        var live = IconAction(right, "\uE704", "Live Dub", LiveDub);
+        live.ToolTip = L("Séance en réseau local · expérimental", "Local network session · experimental");
+        var generate = IconAction(right, "\uE945", L("Générer", "Generate"), () => Settings(false));
+        var microphone = IconAction(right, "\uE720", "Studio", Takes, true);
+        microphone.ToolTip = L("Studio d’enregistrement", "Recording studio");
+        var export = IconAction(right, "\uE898", L("Exporter", "Export"), () => Settings(true));
+        export.Background = B("3A3934");
         connect = Btn(right, "MCP", Authorize);
-        connect.Background = Brushes.Transparent;
-        connect.ToolTip = L("Assistant local facultatif", "Optional local assistant");
-        ToolButton(right, "\uE897", L("Guide", "Guide"), Guide);
-        var help = right.Children[right.Children.Count - 1];
-        #if INSTALLED
-        var updates = new ContextMenu();
-        var check = new MenuItem { Header = L("Rechercher des mises à jour", "Check for updates") };
-        check.Click += (_, _) => CheckUpdates(true);
-        updates.Items.Add(check);
-        ((FrameworkElement)help).ContextMenu = updates;
-        ((FrameworkElement)help).ToolTip = L("Guide · clic droit pour les mises à jour", "Guide · right-click for updates");
+        connect.Visibility = Visibility.Collapsed;
+#if INSTALLED
         ContentRendered += (_, _) => CheckUpdates(false);
-        #endif
-        var microphone = Btn(right, L("Prises micro", "Mic takes"), Takes);
+#endif
         more = Btn(right, "•••", () =>
         {
             var body = new StackPanel { Margin = new(16) };
-            var dialog = new Window { Owner = this, Title = "OpenDub", Background = B("252421"), Foreground = B("F5F2ED"), Content = body, Width = 320, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize };
+            var dialog = new Window { Owner = this, Title = L("Commandes du projet", "Project commands"), Background = B("252421"), Foreground = B("F5F2ED"), Content = body, Width = 352, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize };
             Dark(dialog);
             Action chosen = null;
-            void Item(string label, Action action) => Btn(body, label, () => { chosen = action; dialog.Close(); });
-            Item(L("Prises micro", "Mic takes"), Takes);
-            Item(L("Guide", "Guide"), Guide);
-            #if INSTALLED
-            Item(L("Rechercher des mises à jour", "Check for updates"), () => CheckUpdates(true));
-            #endif
-            Item(fr ? "EN · English" : "FR · Français", SwitchLanguage);
-            Item(connect.Content.ToString(), Authorize);
-            body.Children.Add(Caption(L("Projets récents", "Recent projects")));
-            foreach (var option in recent.Items.OfType<ComboBoxItem>().Where(i => i.Tag is string))
+            void Item(string label, Action action)
             {
-                var file = (string)option.Tag;
-                Item(option.Content.ToString(), () => { if (file == "") { File.Delete(RecentFile); Recent(); } else Open(file); });
+                var item = Btn(body, label, () => { chosen = action; dialog.Close(); });
+                item.HorizontalContentAlignment = HorizontalAlignment.Left;
+                item.Background = Brushes.Transparent;
+            }
+            void Group(string text)
+            {
+                var label = Caption(text, 13, "E9BA7F");
+                label.Margin = new(10,9,0,6);
+                label.FontWeight = FontWeights.SemiBold;
+                body.Children.Add(label);
+            }
+            Group(L("Projet", "Project"));
+            Item(L("Enregistrer sous…", "Save as…") + "    Ctrl+Shift+S", () => Output(false, false, true));
+            Item(L("Rôles et répliques", "Roles and lines"), RolesPanel);
+            Item(L("Générer…", "Generate…"), () => Settings(false));
+            Item(L("Live Dub · expérimental", "Live Dub · experimental"), LiveDub);
+            Item(L("Réglages de bande", "Band settings"), EditStyle);
+            Group("OpenDub");
+            Item(L("Paramètres", "Settings"), Preferences);
+            Item(L("Modèles IA", "AI models"), ModelCenter);
+            Item(connect.Content.ToString(), Authorize);
+            Item(L("Guide", "Guide"), Guide);
+#if INSTALLED
+            Item(L("Rechercher des mises à jour", "Check for updates"), () => CheckUpdates(true));
+#endif
+            Item(fr ? "EN · English" : "FR · Français", SwitchLanguage);
+            if (recent.Items.Count > 2)
+            {
+                Group(L("Projets récents", "Recent projects"));
+                foreach (var option in recent.Items.OfType<ComboBoxItem>().Where(i => i.Tag is string))
+                {
+                    var file = (string)option.Tag;
+                    Item(option.Content.ToString(), () =>
+                    {
+                        if (file != "") { Open(file); return; }
+                        foreach (var entry in recent.Items.OfType<ComboBoxItem>())
+                            if (entry.Tag is string name && name != "") File.Delete(PreviewFile(name));
+                        File.Delete(RecentFile);
+                        Recent();
+                    });
+                }
             }
             Limit(dialog, body);
             dialog.ShowDialog();
             chosen?.Invoke();
         });
         more.ToolTip = L("Autres commandes", "More commands");
+        more.Background = Brushes.Transparent;
         voices.IsEnabled = true;
-        Btn(right, L("Générer…", "Generate…"), () => Settings(false));
-        Btn(right, L("Exporter…", "Export…"), () => Settings(true), true).Padding = new(20, 7, 20, 7);
         fileName.TextTrimming = TextTrimming.CharacterEllipsis;
         fileName.TextAlignment = TextAlignment.Center;
+        fileName.Foreground = B("C7C2B9");
+        fileName.FontSize = 13;
         head.Children.Add(fileName);
         head.SizeChanged += (_, _) =>
         {
             double width = head.ActualWidth;
-            bool small = width < 1150, tiny = width < 870;
-            head.Height = ActualHeight < 740 ? 47 : 60;
-            foreach (var item in new UIElement[] { lang, connect, help, recent, microphone })
-                item.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
-            more.Visibility = small ? Visibility.Visible : Visibility.Collapsed;
+            bool small = width < 1180, tiny = width < 860;
+            head.Height = ActualHeight < 740 ? 49 : 62;
             more.Content = access == null ? "•••" : "MCP •";
-            fileName.Visibility = width < 820 || width is >= 1150 and < 1240 ? Visibility.Collapsed : Visibility.Visible;
-            brand.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
-            left.Margin = new(tiny ? 5 : 15, 0, 0, 0);
-            right.Margin = new(0, 0, tiny ? 5 : 15, 0);
+            brand.Visibility = width < 1150 ? Visibility.Collapsed : Visibility.Visible;
+            live.Visibility = width < 970 ? Visibility.Collapsed : Visibility.Visible;
+            participants.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
+            fileName.Visibility = width < 818 ? Visibility.Collapsed : Visibility.Visible;
+            left.Margin = new(tiny ? 2 : 12, 0, 0, 0);
+            right.Margin = new(0, 0, tiny ? 3 : 12, 0);
             foreach (var b in left.Children.OfType<Button>().Concat(right.Children.OfType<Button>()))
-                b.Padding = small ? new Thickness(7, 5, 7, 5) : new Thickness(11, 7, 11, 7);
+                b.Padding = tiny ? new Thickness(6,5,6,5) : small ? new Thickness(8,6,8,6) : new Thickness(12,9,12,9);
+            home.Padding = new Thickness(4);
         };
-        SizeChanged += (_, _) => head.Height = ActualHeight < 740 ? 47 : 60;
+        SizeChanged += (_, _) => head.Height = ActualHeight < 740 ? 49 : 62;
         return head;
     }
     DockPanel Sidebar()
     {
-        var side = new DockPanel { Width = 376, Background = B("242320") };
+        var side = new DockPanel { Width = 376, Background = B("262622") };
         void Docked(UIElement item, Dock dock)
         {
             DockPanel.SetDock(item, dock);
@@ -254,9 +267,13 @@ partial class Studio
             return row;
         }
         var editrow = Row(3);
-        Btn(editrow, L("Appliquer", "Apply"), () => Change(selected, false)).Foreground = B("FFD595");
+        Btn(editrow, L("Appliquer", "Apply"), () => Change(selected, false), true);
         Btn(editrow, L("Ajouter ici", "Add here"), () => Change(null, true));
         Btn(editrow, L("Retirer", "Remove"), () => { if (selected is Word w && !w.locked) { Remember(); p.words.Remove(w); Refresh(); } }).Foreground = B("EEAE9F");
+        bool showTiming = false;
+        var timing = Btn(editor, "", () => { showTiming = !showTiming; });
+        timing.Foreground = B("E6C796");
+        timing.Background = Brushes.Transparent;
         var edges = Row(2);
         Btn(edges, L("Début ici", "Set in"), () => Edge(true));
         Btn(edges, L("Fin ici", "Set out"), () => Edge(false));
@@ -266,19 +283,17 @@ partial class Studio
         Btn(shift, L("Diviser", "Split"), Split);
         Btn(shift, L("Fusion", "Merge"), MergeNext);
         var extra = Row(2);
-        Btn(extra, L("Renommer le rôle", "Rename role"), () =>
+        void TimingVisibility()
         {
-            if (p == null || roles.SelectedValue is not string key)
-                return;
-            var role = Microsoft.VisualBasic.Interaction.InputBox(L("Nom du rôle", "Role name"), "OpenDub", p.speakers[key]).Trim();
-            if (role.Length is > 0 and <= 12)
-            {
-                Remember();
-                p.speakers[key] = role;
-                Refresh();
-                roles.SelectedValue = key;
-            }
-        });
+            bool stacked = ActualHeight < 670;
+            timing.Visibility = stacked ? Visibility.Visible : Visibility.Collapsed;
+            timing.Content = showTiming ? L("Masquer les réglages  ↑", "Hide timing tools  ↑") : L("Réglages et découpe  ↓", "Timing and split  ↓");
+            edges.Visibility = shift.Visibility = !stacked || showTiming ? Visibility.Visible : Visibility.Collapsed;
+            timing.Padding = new Thickness(4,3,4,3);
+            timing.FontSize = 12;
+        }
+        timing.Click += (_,_) => TimingVisibility();
+        Btn(extra, L("Rôles et voix", "Cast and roles"), RolesPanel);
         Btn(extra, L("Verrouiller / libérer", "Lock / unlock"), () =>
         {
             if (selected is Word w)
@@ -294,11 +309,13 @@ partial class Studio
             }
         });
         list.Width = double.NaN;
-        list.Background = B("1D1C1A");
+        list.Background = B("191917");
+        VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         side.Children.Add(list);
         SizeChanged += (_, _) =>
         {
+            TimingVisibility();
             bool compact = ActualWidth < 1190 || ActualHeight < 740;
             side.Width = ActualWidth < 960 ? 272 : compact ? 306 : 376;
             editor.Margin = compact ? new Thickness(6, 4, 6, 6) : new Thickness(14, 12, 14, 14);
@@ -331,7 +348,7 @@ partial class Studio
             return;
         Pause();
         var box = new StackPanel { Margin = new(22) };
-        var settings = new Window { Owner = this, Title = L("Bande rythmo", "Rhythmo band"), Background = B("242320"), Foreground = B("F5F2ED"), Width = 420, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = box, ResizeMode = ResizeMode.NoResize };
+        var settings = new Window { Owner = this, Title = L("Bande rythmo", "Rhythmo band"), Background = B("262622"), Foreground = B("F5F2ED"), Width = 420, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = box, ResizeMode = ResizeMode.NoResize };
         Dark(settings);
         ComboBox Row(string title, int index, params string[] values)
         {

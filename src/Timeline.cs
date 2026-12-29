@@ -113,7 +113,7 @@ partial class Studio
             double start = Pixel(w.inUs), width = Pixel(w.outUs) - start;
             if (width < 3)
                 continue;
-            var cue = new Border { Width = Math.Max(2, width - 2), Height = shortView ? 17 : 23, Background = B(fill[p.Row(w)]), CornerRadius = new(2), Tag = w, ToolTip = p.speakers[w.speaker] + "   ·   " + w.text, ClipToBounds = true };
+            var cue = new Border { Width = Math.Max(2, width - 2), Height = shortView ? 17 : 23, Background = B(w.confidence is < .65 ? "8F512B" : fill[p.Row(w)]), CornerRadius = new(2), Tag = w, ToolTip = p.speakers[w.speaker] + "   ·   " + w.text + (w.confidence is double score ? $"   ·   {score:P0}" : ""), ClipToBounds = true };
             if (width > 18)
                 cue.Child = new TextBlock { Text = (w.locked ? "• " : "") + w.text, FontSize = shortView ? 11 : 13, Margin = new(4, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = B("F7F1E6"), IsHitTestVisible = false, TextTrimming = TextTrimming.CharacterEllipsis };
             Canvas.SetLeft(cue, start);
